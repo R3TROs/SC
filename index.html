@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Login AniList (callback)</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root{font-family:Inter,Arial,Helvetica,sans-serif}
+    body{display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f4f6f8;color:#111}
+    .card{background:#fff;padding:20px;border-radius:10px;box-shadow:0 6px 20px rgba(15,23,42,0.06);max-width:420px;width:90%;text-align:center}
+    h1{font-size:18px;margin:0 0 12px}
+    p{margin:6px 0;color:#444;font-size:14px}
+    .status{margin-top:12px;color:#666;font-size:13px;word-break:break-word}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Login AniList</h1>
+    <p>Aguardando resposta do AniList...</p>
+    <div id="status" class="status">Você pode fechar esta aba após concluir.</div>
+  </div>
+
+  <script>
+    const clientId = "32783"; 
+    const workerUrl = "https://gdt.gr1d.workers.dev";
+    const statusEl = document.getElementById('status');
+
+    const workerOrigin = new URL(workerUrl).origin;
+
+    window.addEventListener('message', (event) => {
+      if (event.origin !== workerOrigin) return;
+
+      const msg = event.data || {};
+      if (msg.type === 'ANILIST_AUTH') {
+        const saved = sessionStorage.getItem('oauth_state');
+        sessionStorage.removeItem('oauth_state');
+
+        if (!saved || msg.state !== saved) {
+          statusEl.textContent = 'Erro de segurança: state inválido.';
+          return;
+        }
+
+        statusEl.textContent = 'Login concluído! Feche a aba.';
+
+        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+          chrome.runtime.sendMessage({
+            type: 'ANILIST_AUTH',
+            token: msg.token,
+            refresh_token: msg.refresh_token
+          });
+        } else {
+          localStorage.setItem('access_token', msg.token);
+          localStorage.setItem('refresh_token', msg.refresh_token || '');
+        }
+      }
+
+      if (msg.type === 'ANILIST_AUTH_ERROR') {
+        statusEl.textContent = 'Falha no login: ' + (msg.error ? JSON.stringify(msg.error) : 'erro desconhecido');
+      }
+    });
+
+    function openLoginPopup() {
+      const state = crypto.randomUUID();
+      sessionStorage.setItem('oauth_state', state);
+
+      const authUrl = `https://anilist.co/api/v2/oauth/authorize?client_id=${clientId}&response_type=code&redirect_uri=${encodeURIComponent(workerUrl)}&state=${state}`;
+      window.open(authUrl, 'anilist_login','width=500,height=700');
+    }
+  </script>
+</body>
+</html>
